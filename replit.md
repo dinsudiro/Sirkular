@@ -1,8 +1,8 @@
-# Workspace
+# Sirkular - Knowledge Engine for Hospital Ecosystem
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+AI-powered knowledge assistant untuk ekosistem rumah sakit Indonesia. Platform ini membantu profesional kesehatan mengakses informasi regulasi, SOP, dan kebijakan BPJS secara instan menggunakan AI (Google Gemini).
 
 ## Stack
 
@@ -15,82 +15,99 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **Frontend**: React + Vite + Tailwind CSS + shadcn/ui
+- **AI**: Google Gemini 1.5 Flash
+- **Payment**: Midtrans Snap (QRIS/E-Wallet/VA)
+
+## Features
+
+- **Landing Page** - Hero section, feature comparison (Tamu vs Supporter), donation pitch
+- **Chat Hub** - AI chat dengan filter faskes (RS, Klinik, Puskesmas, Semua), kuota 10x untuk tamu
+- **Dashboard** - Profil & Status akun, Private Vault (dokumen internal), Quick Access links
+- **Sistem Donasi** - Midtrans QRIS + webhook untuk otomatis aktivasi akun Supporter
+- **Session Management** - UUID-based session tracking (localStorage)
 
 ## Structure
 
 ```text
 artifacts-monorepo/
-├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
-├── lib/                    # Shared libraries
+├── artifacts/
+│   ├── api-server/         # Express API server
+│   │   └── src/routes/
+│   │       ├── session.ts  # Session create/get
+│   │       ├── chat.ts     # AI chat via Gemini
+│   │       ├── payment.ts  # Midtrans Snap + webhook
+│   │       └── documents.ts # Private vault (upload/list/delete)
+│   └── sirkular/           # React + Vite frontend
+│       └── src/
+│           ├── pages/
+│           │   ├── Home.tsx      # Landing page
+│           │   ├── Chat.tsx      # AI Chat Hub
+│           │   └── Dashboard.tsx # User dashboard
+│           ├── components/
+│           │   ├── layout/Navbar.tsx
+│           │   └── payment/DonationModal.tsx
+│           └── lib/session.ts    # Session ID management
+├── lib/
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
+│   └── db/
+│       └── src/schema/
+│           ├── users.ts    # sessions table
+│           ├── chats.ts    # chat history
+│           ├── payments.ts # payment records
+│           └── documents.ts # private vault documents
 ```
+
+## Environment Variables Required
+
+- `GEMINI_API_KEY` - Google AI Studio API key
+- `MIDTRANS_SERVER_KEY` - Midtrans Server Key (SB-Mid-server-... for sandbox)
+- `MIDTRANS_CLIENT_KEY` - Midtrans Client Key (SB-Mid-client-... for sandbox)
+- `DATABASE_URL` - PostgreSQL connection string (auto-provisioned by Replit)
+
+## API Routes
+
+- `POST /api/session` - Create/get session
+- `GET /api/session/:sessionId` - Get session info
+- `POST /api/chat` - Send message to AI (enforces quota)
+- `GET /api/chat/history/:sessionId` - Get chat history
+- `POST /api/payment/create` - Create Midtrans Snap transaction
+- `POST /api/payment/webhook` - Midtrans webhook (auto-activates supporter)
+- `GET /api/payment/status/:sessionId` - Check supporter status
+- `POST /api/documents` - Upload document (supporter only)
+- `GET /api/documents?sessionId=` - List documents
+- `DELETE /api/documents/:id` - Delete document
+
+## Monetization Flow
+
+1. Tamu mendapat 10x pencarian gratis (berbasis session)
+2. Saat kuota habis, muncul Midtrans Snap widget (QRIS/E-Wallet/VA)
+3. Setelah donasi sukses, Midtrans kirim webhook ke `/api/payment/webhook`
+4. Backend verifikasi signature, update `is_supporter = true` di DB
+5. Frontend polling `/api/payment/status` setiap 3 detik untuk deteksi perubahan
+6. Supporter mendapat unlimited search + akses Private Vault
+
+## Midtrans Webhook URL
+
+Untuk production: `https://[your-domain]/api/payment/webhook`
+Set di Midtrans Dashboard > Settings > Configuration > Payment Notification URL
+
+## DB Schema
+
+- `sessions` - session tracking (sessionId, isSupporter, searchCount, searchLimit)
+- `chats` - riwayat chat (sessionId, role, content, faskes)
+- `payments` - riwayat donasi (orderId, sessionId, amount, status)
+- `documents` - private vault (sessionId, fileName, fileSize, mimeType)
 
 ## TypeScript & Composite Projects
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
-
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+Every package extends `tsconfig.base.json` which sets `composite: true`.
 
 ## Root Scripts
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
+- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages
 - `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
-
-## Packages
-
-### `artifacts/api-server` (`@workspace/api-server`)
-
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
-
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
-
-### `lib/db` (`@workspace/db`)
-
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
-
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
-
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
-
-### `lib/api-spec` (`@workspace/api-spec`)
-
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate API client & Zod from OpenAPI spec
+- `pnpm --filter @workspace/db run push` — push DB schema changes

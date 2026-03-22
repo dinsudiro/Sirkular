@@ -1,22 +1,30 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Sirkular API - Knowledge Engine for Hospital Ecosystem
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: chat
+    description: AI Chat operations
+  - name: payment
+    description: Midtrans payment operations
+  - name: documents
+    description: Document management operations
+  - name: session
+    description: Session management operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +32,212 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /session:
+    post:
+      operationId: createSession
+      tags: [session]
+      summary: Create or get session
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+      responses:
+        "200":
+          description: Session info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+
+  /session/{sessionId}:
+    get:
+      operationId: getSession
+      tags: [session]
+      summary: Get session info
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+
+  /chat:
+    post:
+      operationId: sendChat
+      tags: [chat]
+      summary: Send message to AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: AI response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "429":
+          description: Quota exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotaExceededError"
+
+  /chat/history/{sessionId}:
+    get:
+      operationId: getChatHistory
+      tags: [chat]
+      summary: Get chat history for session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Chat history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatHistoryResponse"
+
+  /payment/create:
+    post:
+      operationId: createPayment
+      tags: [payment]
+      summary: Create Midtrans Snap transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequest"
+      responses:
+        "200":
+          description: Snap token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatePaymentResponse"
+
+  /payment/webhook:
+    post:
+      operationId: paymentWebhook
+      tags: [payment]
+      summary: Midtrans webhook notification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MidtransWebhookPayload"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookResponse"
+
+  /payment/status/{sessionId}:
+    get:
+      operationId: getPaymentStatus
+      tags: [payment]
+      summary: Get payment/supporter status
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentStatusResponse"
+
+  /documents:
+    post:
+      operationId: uploadDocument
+      tags: [documents]
+      summary: Upload document to private vault
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadDocumentRequest"
+      responses:
+        "200":
+          description: Document info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentResponse"
+        "403":
+          description: Supporter only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+    get:
+      operationId: listDocuments
+      tags: [documents]
+      summary: List documents for session
+      parameters:
+        - name: sessionId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Documents list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentListResponse"
+
+  /documents/{id}:
+    delete:
+      operationId: deleteDocument
+      tags: [documents]
+      summary: Delete a document
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +248,233 @@ components:
       required:
         - status
 
+    CreateSessionRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+
+    SessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        isSupporter:
+          type: boolean
+        searchCount:
+          type: integer
+        searchLimit:
+          type: integer
+        createdAt:
+          type: string
+      required:
+        - sessionId
+        - isSupporter
+        - searchCount
+        - searchLimit
+        - createdAt
+
+    ChatRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        message:
+          type: string
+        faskes:
+          type: string
+          enum: [RS, Klinik, Puskesmas, Semua]
+      required:
+        - sessionId
+        - message
+
+    ChatResponse:
+      type: object
+      properties:
+        answer:
+          type: string
+        sources:
+          type: array
+          items:
+            type: string
+        searchCount:
+          type: integer
+        searchLimit:
+          type: integer
+        isSupporter:
+          type: boolean
+      required:
+        - answer
+        - searchCount
+        - searchLimit
+        - isSupporter
+
+    ChatHistoryResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+      required:
+        - messages
+
+    ChatMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        faskes:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - role
+        - content
+        - createdAt
+
+    QuotaExceededError:
+      type: object
+      properties:
+        error:
+          type: string
+        searchCount:
+          type: integer
+        searchLimit:
+          type: integer
+      required:
+        - error
+        - searchCount
+        - searchLimit
+
+    CreatePaymentRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        amount:
+          type: integer
+          description: Amount in IDR
+        name:
+          type: string
+        email:
+          type: string
+      required:
+        - sessionId
+        - amount
+
+    CreatePaymentResponse:
+      type: object
+      properties:
+        snapToken:
+          type: string
+        orderId:
+          type: string
+      required:
+        - snapToken
+        - orderId
+
+    MidtransWebhookPayload:
+      type: object
+      properties:
+        order_id:
+          type: string
+        transaction_status:
+          type: string
+        fraud_status:
+          type: string
+        payment_type:
+          type: string
+        gross_amount:
+          type: string
+        signature_key:
+          type: string
+      required:
+        - order_id
+        - transaction_status
+
+    WebhookResponse:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    PaymentStatusResponse:
+      type: object
+      properties:
+        isSupporter:
+          type: boolean
+        searchCount:
+          type: integer
+        searchLimit:
+          type: integer
+      required:
+        - isSupporter
+        - searchCount
+        - searchLimit
+
+    UploadDocumentRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        file:
+          type: string
+          format: binary
+      required:
+        - sessionId
+        - file
+
+    DocumentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        fileName:
+          type: string
+        fileSize:
+          type: integer
+        mimeType:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - fileName
+        - fileSize
+        - mimeType
+        - createdAt
+
+    DocumentListResponse:
+      type: object
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentResponse"
+      required:
+        - documents
+
+    DeleteResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required:
+        - success
+
+    ForbiddenError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error

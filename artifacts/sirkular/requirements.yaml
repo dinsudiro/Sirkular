@@ -1,0 +1,17 @@
+packages:
+  "framer-motion": "For page transitions and smooth chat bubble animations"
+  "react-markdown": "To render markdown in AI chat responses"
+  "date-fns": "For formatting dates in chat history and dashboard"
+  "uuid": "For generating persistent anonymous session IDs"
+  "@types/uuid": "TypeScript definitions for uuid"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility for merging tailwind classes without style conflicts"
+
+images:
+  - path: "artifacts/sirkular/public/images/hero-abstract.png"
+    description: "Clean medical abstract background with soft teal, green and white geometric shapes, highly professional, trustworthy, shallow depth of field, 3D render style, light and airy"
+    aspect_ratio: "16:9"
+
+notes:
+  - "Midtrans snap.js is dynamically loaded in the DonationModal component"
+  - "Using API hooks from @workspace/api-client-react"
