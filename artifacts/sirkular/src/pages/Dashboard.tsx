@@ -1,12 +1,10 @@
 import { useState, useRef } from "react";
-import { Link } from "wouter";
 import { format } from "date-fns";
 import { 
-  User, Database, Link as LinkIcon, ShieldCheck, 
-  UploadCloud, FileText, Trash2, ExternalLink, Lock, AlertCircle, Loader2
+  User, Database, Link as LinkIcon,
+  UploadCloud, FileText, Trash2, ExternalLink, Loader2, MessageSquare
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
-import { DonationModal } from "@/components/payment/DonationModal";
 import { getSessionId } from "@/lib/session";
 import { 
   useGetSession, 
@@ -15,15 +13,15 @@ import {
   useDeleteDocument 
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
 
 export default function Dashboard() {
   const sessionId = getSessionId();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"profile" | "vault" | "links">("profile");
-  const [isDonationOpen, setIsDonationOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: session, refetch: refetchSession } = useGetSession(sessionId);
+  const { data: session } = useGetSession(sessionId);
   const { data: docsRes, isLoading: loadingDocs } = useListDocuments({ sessionId }, { query: { enabled: activeTab === 'vault' }});
   
   const uploadDoc = useUploadDocument({
@@ -46,8 +44,8 @@ export default function Dashboard() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Ukuran file maksimal 5MB");
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Ukuran file maksimal 10MB");
       return;
     }
 
@@ -64,8 +62,6 @@ export default function Dashboard() {
     }
   };
 
-  const isSupporter = session?.isSupporter;
-
   return (
     <div className="min-h-screen bg-background flex flex-col pt-16 md:pt-20">
       <Navbar />
@@ -78,14 +74,13 @@ export default function Dashboard() {
             active={activeTab === "profile"} 
             onClick={() => setActiveTab("profile")}
             icon={<User className="w-5 h-5" />}
-            label="Profil & Status"
+            label="Profil & Sesi"
           />
           <TabButton 
             active={activeTab === "vault"} 
             onClick={() => setActiveTab("vault")}
             icon={<Database className="w-5 h-5" />}
             label="Private Vault"
-            badge={isSupporter ? undefined : <Lock className="w-3 h-3 ml-auto text-muted-foreground" />}
           />
           <TabButton 
             active={activeTab === "links"} 
@@ -106,53 +101,32 @@ export default function Dashboard() {
                   <User className="w-8 h-8 text-primary" />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-bold">Akun Guest_{sessionId.substring(0,6)}</h2>
-                  <p className="text-muted-foreground">Sesi Anonim</p>
+                  <h2 className="text-2xl font-bold">Sesi Anonim</h2>
+                  <p className="text-muted-foreground text-sm font-mono">{sessionId.substring(0, 16)}...</p>
                 </div>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-6">
                 <div className="p-6 rounded-2xl border border-border bg-muted/30">
-                  <div className="flex justify-between items-start mb-4">
-                    <h3 className="font-semibold text-foreground">Status Akun</h3>
-                    {isSupporter ? (
-                      <ShieldCheck className="w-6 h-6 text-green-500" />
-                    ) : (
-                      <AlertCircle className="w-6 h-6 text-amber-500" />
-                    )}
+                  <h3 className="font-semibold text-foreground mb-1">Penggunaan AI</h3>
+                  <div className="flex items-end gap-2 mt-4">
+                    <span className="text-4xl font-bold text-primary">{session?.searchCount || 0}</span>
+                    <span className="text-muted-foreground mb-1">pencarian</span>
                   </div>
-                  {isSupporter ? (
-                    <div>
-                      <p className="text-3xl font-bold text-green-600 mb-1">Supporter</p>
-                      <p className="text-sm text-muted-foreground">Akses pencarian unlimited aktif.</p>
-                    </div>
-                  ) : (
-                    <div>
-                      <p className="text-3xl font-bold text-foreground mb-1">Tamu</p>
-                      <button 
-                        onClick={() => setIsDonationOpen(true)}
-                        className="mt-4 px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold w-full"
-                      >
-                        Upgrade ke Supporter
-                      </button>
-                    </div>
-                  )}
+                  <p className="text-xs text-muted-foreground mt-2">Tidak ada batasan. Gunakan sepuasnya.</p>
                 </div>
 
-                <div className="p-6 rounded-2xl border border-border bg-muted/30">
-                  <h3 className="font-semibold text-foreground mb-4">Penggunaan AI</h3>
-                  <div className="flex items-end gap-2 mb-2">
-                    <span className="text-4xl font-bold text-primary">{session?.searchCount || 0}</span>
-                    <span className="text-muted-foreground mb-1">/ {isSupporter ? '∞' : session?.searchLimit || 10} Pencarian</span>
-                  </div>
-                  {!isSupporter && (
-                    <div className="w-full h-2 bg-border rounded-full overflow-hidden mt-4">
-                      <div 
-                        className="h-full bg-primary transition-all" 
-                        style={{ width: `${Math.min(((session?.searchCount || 0) / (session?.searchLimit || 10)) * 100, 100)}%` }}
-                      />
-                    </div>
-                  )}
+                <div className="p-6 rounded-2xl border border-border bg-primary/5">
+                  <h3 className="font-semibold text-foreground mb-3">Mulai Bertanya</h3>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Tanyakan regulasi, SOP, kebijakan BPJS, atau standar akreditasi faskes Anda.
+                  </p>
+                  <Link
+                    href="/chat"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    <MessageSquare className="w-4 h-4" /> Buka AI Chat
+                  </Link>
                 </div>
               </div>
             </div>
@@ -165,93 +139,75 @@ export default function Dashboard() {
                 <h2 className="text-2xl font-bold flex items-center gap-2">
                   Private Vault <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-secondary/10 text-secondary border border-secondary/20 tracking-wider">Beta</span>
                 </h2>
-                <p className="text-muted-foreground">Unggah SOP atau laporan internal untuk konteks AI yang lebih spesifik.</p>
+                <p className="text-muted-foreground">Unggah SOP atau laporan internal Anda. Tersedia gratis untuk semua pengguna.</p>
               </div>
 
-              {!isSupporter ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-muted/30 rounded-2xl border border-dashed border-border">
-                  <div className="w-16 h-16 bg-white rounded-full shadow-sm flex items-center justify-center mb-4">
-                    <Lock className="w-8 h-8 text-muted-foreground" />
-                  </div>
-                  <h3 className="text-lg font-bold mb-2">Fitur Khusus Supporter</h3>
-                  <p className="text-muted-foreground max-w-sm mb-6">
-                    Bantu kami dengan berdonasi untuk membuka akses penyimpanan dokumen privat untuk instansi Anda.
-                  </p>
-                  <button 
-                    onClick={() => setIsDonationOpen(true)}
-                    className="px-6 py-3 bg-gradient-to-r from-primary to-secondary text-white rounded-xl font-bold shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all"
-                  >
-                    Buka Akses Sekarang
-                  </button>
+              <div className="space-y-6">
+                {/* Upload Area */}
+                <div 
+                  className="border-2 border-dashed border-primary/30 bg-primary/5 rounded-2xl p-8 text-center cursor-pointer hover:bg-primary/10 transition-colors relative"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input 
+                    type="file" 
+                    className="hidden" 
+                    ref={fileInputRef} 
+                    onChange={handleFileUpload}
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
+                  />
+                  {uploadDoc.isPending ? (
+                    <div className="flex flex-col items-center">
+                      <Loader2 className="w-10 h-10 text-primary animate-spin mb-3" />
+                      <p className="font-medium text-primary">Mengunggah...</p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center">
+                      <UploadCloud className="w-10 h-10 text-primary mb-3" />
+                      <p className="font-bold text-foreground">Klik untuk unggah dokumen</p>
+                      <p className="text-xs text-muted-foreground mt-1">PDF, DOCX, XLSX, TXT (Maks 10MB)</p>
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="space-y-6">
-                  {/* Upload Area */}
-                  <div 
-                    className="border-2 border-dashed border-primary/30 bg-primary/5 rounded-2xl p-8 text-center cursor-pointer hover:bg-primary/10 transition-colors relative"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <input 
-                      type="file" 
-                      className="hidden" 
-                      ref={fileInputRef} 
-                      onChange={handleFileUpload}
-                      accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
-                    />
-                    {uploadDoc.isPending ? (
-                      <div className="flex flex-col items-center">
-                        <Loader2 className="w-10 h-10 text-primary animate-spin mb-3" />
-                        <p className="font-medium text-primary">Mengunggah...</p>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center">
-                        <UploadCloud className="w-10 h-10 text-primary mb-3" />
-                        <p className="font-bold text-foreground">Klik untuk unggah dokumen</p>
-                        <p className="text-xs text-muted-foreground mt-1">PDF, DOCX, XLSX (Maks 5MB)</p>
-                      </div>
-                    )}
-                  </div>
 
-                  {/* Document List */}
-                  <div>
-                    <h3 className="font-semibold mb-4">Dokumen Tersimpan</h3>
-                    {loadingDocs ? (
-                      <div className="flex justify-center p-4"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-                    ) : docsRes?.documents?.length === 0 ? (
-                      <div className="text-center p-6 border rounded-xl bg-muted/10 text-muted-foreground text-sm">
-                        Belum ada dokumen yang diunggah.
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {docsRes?.documents?.map(doc => (
-                          <div key={doc.id} className="flex items-center justify-between p-4 bg-white border border-border rounded-xl shadow-sm hover:border-primary/30 transition-colors">
-                            <div className="flex items-center gap-3 overflow-hidden">
-                              <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                                <FileText className="w-5 h-5" />
-                              </div>
-                              <div className="overflow-hidden">
-                                <p className="font-medium text-sm truncate">{doc.fileName}</p>
-                                <p className="text-xs text-muted-foreground flex gap-2">
-                                  <span>{(doc.fileSize / 1024).toFixed(1)} KB</span>
-                                  <span>•</span>
-                                  <span>{format(new Date(doc.createdAt), 'dd MMM yyyy')}</span>
-                                </p>
-                              </div>
+                {/* Document List */}
+                <div>
+                  <h3 className="font-semibold mb-4">Dokumen Tersimpan</h3>
+                  {loadingDocs ? (
+                    <div className="flex justify-center p-4"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                  ) : docsRes?.documents?.length === 0 ? (
+                    <div className="text-center p-6 border rounded-xl bg-muted/10 text-muted-foreground text-sm">
+                      Belum ada dokumen yang diunggah.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {docsRes?.documents?.map(doc => (
+                        <div key={doc.id} className="flex items-center justify-between p-4 bg-white border border-border rounded-xl shadow-sm hover:border-primary/30 transition-colors">
+                          <div className="flex items-center gap-3 overflow-hidden">
+                            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                              <FileText className="w-5 h-5" />
                             </div>
-                            <button 
-                              onClick={() => deleteDoc.mutate({ id: doc.id })}
-                              disabled={deleteDoc.isPending}
-                              className="p-2 text-muted-foreground hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="overflow-hidden">
+                              <p className="font-medium text-sm truncate">{doc.fileName}</p>
+                              <p className="text-xs text-muted-foreground flex gap-2">
+                                <span>{(doc.fileSize / 1024).toFixed(1)} KB</span>
+                                <span>•</span>
+                                <span>{format(new Date(doc.createdAt), 'dd MMM yyyy')}</span>
+                              </p>
+                            </div>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                          <button 
+                            onClick={() => deleteDoc.mutate({ id: doc.id })}
+                            disabled={deleteDoc.isPending}
+                            className="p-2 text-muted-foreground hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           )}
 
@@ -284,25 +240,26 @@ export default function Dashboard() {
                   url="https://persi.or.id" 
                   desc="Perhimpunan Rumah Sakit Seluruh Indonesia"
                 />
+                <QuickLink 
+                  title="Dinkes" 
+                  url="https://www.kemkes.go.id/id/profil/dinas-kesehatan-provinsi" 
+                  desc="Dinas Kesehatan Provinsi seluruh Indonesia"
+                />
+                <QuickLink 
+                  title="Komisi Akreditasi RS" 
+                  url="https://kars.or.id" 
+                  desc="Komisi Akreditasi Rumah Sakit Indonesia"
+                />
               </div>
             </div>
           )}
         </div>
       </div>
-      
-      <DonationModal 
-        isOpen={isDonationOpen} 
-        onClose={() => setIsDonationOpen(false)} 
-        onSuccess={() => {
-          setIsDonationOpen(false);
-          refetchSession();
-        }}
-      />
     </div>
   );
 }
 
-function TabButton({ active, icon, label, badge, onClick }: { active: boolean, icon: React.ReactNode, label: string, badge?: React.ReactNode, onClick: () => void }) {
+function TabButton({ active, icon, label, onClick }: { active: boolean, icon: React.ReactNode, label: string, onClick: () => void }) {
   return (
     <button
       onClick={onClick}
@@ -314,7 +271,6 @@ function TabButton({ active, icon, label, badge, onClick }: { active: boolean, i
     >
       {icon}
       {label}
-      {badge}
     </button>
   );
 }

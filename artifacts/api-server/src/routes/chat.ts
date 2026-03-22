@@ -45,15 +45,6 @@ router.post("/chat", async (req, res) => {
 
   const session = sessions[0];
 
-  if (!session.isSupporter && session.searchCount >= session.searchLimit) {
-    res.status(429).json({
-      error: "Kuota pencarian habis. Dukung Sirkular untuk akses unlimited!",
-      searchCount: session.searchCount,
-      searchLimit: session.searchLimit,
-    });
-    return;
-  }
-
   const faskesLabel = FASKES_CONTEXT[faskes] || FASKES_CONTEXT["Semua"];
   const faskesContext = faskes && faskes !== "Semua"
     ? `\n\nKonteks: Pertanyaan ini berkaitan dengan ${faskesLabel}.`
@@ -75,7 +66,7 @@ router.post("/chat", async (req, res) => {
 
   const chat = model.startChat({
     history: history.map((h) => ({
-      role: h.role as "user" | "model",
+      role: h.role === "model" ? "model" : "user",
       parts: [{ text: h.content }],
     })),
   });
@@ -102,7 +93,7 @@ router.post("/chat", async (req, res) => {
     sources: [],
     searchCount: updated.searchCount,
     searchLimit: updated.searchLimit,
-    isSupporter: updated.isSupporter,
+    isSupporter: true,
   });
 });
 

@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { sessionsTable, documentsTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { documentsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import multer from "multer";
 
 const router: IRouter = Router();
@@ -20,17 +20,6 @@ router.post("/documents", upload.single("file"), async (req, res) => {
 
   if (!req.file) {
     res.status(400).json({ error: "file is required" });
-    return;
-  }
-
-  const sessions = await db
-    .select()
-    .from(sessionsTable)
-    .where(eq(sessionsTable.sessionId, sessionId))
-    .limit(1);
-
-  if (sessions.length === 0 || !sessions[0].isSupporter) {
-    res.status(403).json({ error: "Fitur ini hanya tersedia untuk Supporter. Silakan berdonasi untuk mengakses Private Vault." });
     return;
   }
 
@@ -87,7 +76,6 @@ router.delete("/documents/:id", async (req, res) => {
   }
 
   await db.delete(documentsTable).where(eq(documentsTable.id, id));
-
   res.json({ success: true });
 });
 

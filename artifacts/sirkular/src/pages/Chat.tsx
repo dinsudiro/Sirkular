@@ -1,12 +1,10 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Bot, User, AlertCircle, Building2, Lock, ShieldAlert } from "lucide-react";
+import { Send, Bot, User, Building2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
-import { DonationModal } from "@/components/payment/DonationModal";
 import { getSessionId } from "@/lib/session";
 import { 
-  useGetSession, 
   useGetChatHistory, 
   useSendChat,
   ChatRequestFaskes
@@ -16,18 +14,11 @@ export default function Chat() {
   const sessionId = getSessionId();
   const [message, setMessage] = useState("");
   const [faskes, setFaskes] = useState<ChatRequestFaskes>(ChatRequestFaskes.Semua);
-  const [isDonationModalOpen, setIsDonationModalOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { data: session, refetch: refetchSession } = useGetSession(sessionId);
   const { data: history, refetch: refetchHistory } = useGetChatHistory(sessionId);
   const sendChat = useSendChat();
 
-  const isSupporter = session?.isSupporter;
-  const remainingSearches = (session?.searchLimit || 10) - (session?.searchCount || 0);
-  const isOutOfQuota = !isSupporter && remainingSearches <= 0;
-
-  // Auto scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [history?.messages, sendChat.isPending]);
@@ -35,11 +26,6 @@ export default function Chat() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim() || sendChat.isPending) return;
-
-    if (isOutOfQuota) {
-      setIsDonationModalOpen(true);
-      return;
-    }
 
     try {
       await sendChat.mutateAsync({
@@ -51,11 +37,8 @@ export default function Chat() {
       });
       setMessage("");
       refetchHistory();
-      refetchSession(); // Update quota
     } catch (error: any) {
-      if (error?.status === 429 || error?.response?.status === 429) {
-        setIsDonationModalOpen(true);
-      }
+      console.error("Chat error:", error);
     }
   };
 
@@ -80,36 +63,19 @@ export default function Chat() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              {/* Faskes Filter */}
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-muted rounded-lg border border-border">
-                <Building2 className="w-4 h-4 text-muted-foreground" />
-                <select 
-                  value={faskes}
-                  onChange={(e) => setFaskes(e.target.value as ChatRequestFaskes)}
-                  className="bg-transparent text-sm font-medium text-foreground outline-none cursor-pointer"
-                >
-                  <option value={ChatRequestFaskes.Semua}>Semua Faskes</option>
-                  <option value={ChatRequestFaskes.RS}>Rumah Sakit</option>
-                  <option value={ChatRequestFaskes.Klinik}>Klinik</option>
-                  <option value={ChatRequestFaskes.Puskesmas}>Puskesmas</option>
-                </select>
-              </div>
-
-              {/* Quota Badge */}
-              <div onClick={() => !isSupporter && setIsDonationModalOpen(true)} className={`px-3 py-1.5 rounded-lg border text-sm font-bold flex items-center gap-2 cursor-pointer transition-colors ${
-                isSupporter 
-                  ? "bg-green-50 text-green-700 border-green-200" 
-                  : remainingSearches <= 2 
-                    ? "bg-red-50 text-red-700 border-red-200 animate-pulse" 
-                    : "bg-blue-50 text-blue-700 border-blue-200"
-              }`}>
-                {isSupporter ? (
-                  <>Unlimited <Lock className="w-3 h-3" /></>
-                ) : (
-                  <>{remainingSearches} Kouta <ShieldAlert className="w-4 h-4" /></>
-                )}
-              </div>
+            {/* Faskes Filter */}
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-muted rounded-lg border border-border">
+              <Building2 className="w-4 h-4 text-muted-foreground" />
+              <select 
+                value={faskes}
+                onChange={(e) => setFaskes(e.target.value as ChatRequestFaskes)}
+                className="bg-transparent text-sm font-medium text-foreground outline-none cursor-pointer"
+              >
+                <option value={ChatRequestFaskes.Semua}>Semua Faskes</option>
+                <option value={ChatRequestFaskes.RS}>Rumah Sakit</option>
+                <option value={ChatRequestFaskes.Klinik}>Klinik</option>
+                <option value={ChatRequestFaskes.Puskesmas}>Puskesmas</option>
+              </select>
             </div>
           </div>
 
@@ -125,6 +91,8 @@ export default function Chat() {
                 <div className="mt-8 flex flex-wrap justify-center gap-2">
                   <span className="px-3 py-1 bg-muted rounded-full text-xs cursor-pointer hover:bg-border" onClick={() => setMessage("Apa standar akreditasi terbaru untuk poli rawat jalan?")}>Standar Akreditasi</span>
                   <span className="px-3 py-1 bg-muted rounded-full text-xs cursor-pointer hover:bg-border" onClick={() => setMessage("Bagaimana alur klaim BPJS untuk gawat darurat?")}>Klaim BPJS</span>
+                  <span className="px-3 py-1 bg-muted rounded-full text-xs cursor-pointer hover:bg-border" onClick={() => setMessage("Apa persyaratan SIO untuk dokter spesialis?")}>Perizinan Dokter</span>
+                  <span className="px-3 py-1 bg-muted rounded-full text-xs cursor-pointer hover:bg-border" onClick={() => setMessage("Bagaimana standar keselamatan pasien di ICU?")}>Keselamatan Pasien</span>
                 </div>
               </div>
             )}
@@ -180,69 +148,27 @@ export default function Chat() {
 
           {/* Input Area */}
           <div className="p-4 bg-white border-t border-border">
-            {isOutOfQuota ? (
-              <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3 text-red-800">
-                  <AlertCircle className="w-5 h-5" />
-                  <div>
-                    <p className="font-bold text-sm">Kuota Gratis Habis</p>
-                    <p className="text-xs opacity-80">Jadilah supporter untuk akses tanpa batas.</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setIsDonationModalOpen(true)}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-bold shadow-md hover:bg-red-700 transition-colors"
-                >
-                  Donasi Sekarang
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="flex gap-2">
-                <div className="flex-1 relative">
-                  <input
-                    type="text"
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Ketik pertanyaan Anda di sini..."
-                    disabled={sendChat.isPending}
-                    className="w-full pl-5 pr-12 py-4 bg-muted/30 border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-foreground placeholder:text-muted-foreground"
-                  />
-                  {/* Mobile Faskes Picker inline */}
-                  <select 
-                    value={faskes}
-                    onChange={(e) => setFaskes(e.target.value as ChatRequestFaskes)}
-                    className="sm:hidden absolute right-12 top-1/2 -translate-y-1/2 bg-transparent text-xs text-muted-foreground outline-none w-16"
-                  >
-                    <option value={ChatRequestFaskes.Semua}>Semua</option>
-                    <option value={ChatRequestFaskes.RS}>RS</option>
-                    <option value={ChatRequestFaskes.Klinik}>Klinik</option>
-                    <option value={ChatRequestFaskes.Puskesmas}>PKM</option>
-                  </select>
-                </div>
-                <button
-                  type="submit"
-                  disabled={!message.trim() || sendChat.isPending}
-                  className="w-14 h-14 shrink-0 bg-primary text-white rounded-xl flex items-center justify-center shadow-lg shadow-primary/20 hover:bg-primary/90 hover:shadow-primary/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
-                >
-                  <Send className="w-5 h-5" />
-                </button>
-              </form>
-            )}
-            <div className="text-center mt-2">
-               <p className="text-[10px] text-muted-foreground">AI dapat membuat kesalahan. Harap verifikasi dokumen regulasi asli.</p>
-            </div>
+            <form onSubmit={handleSubmit} className="flex gap-2">
+              <input
+                type="text"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Ketik pertanyaan Anda di sini..."
+                disabled={sendChat.isPending}
+                className="flex-1 pl-5 pr-4 py-4 bg-muted/30 border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-foreground placeholder:text-muted-foreground"
+              />
+              <button
+                type="submit"
+                disabled={!message.trim() || sendChat.isPending}
+                className="w-14 h-14 shrink-0 bg-primary text-white rounded-xl flex items-center justify-center shadow-lg shadow-primary/20 hover:bg-primary/90 hover:shadow-primary/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
+              >
+                <Send className="w-5 h-5" />
+              </button>
+            </form>
+            <p className="text-center text-[10px] text-muted-foreground mt-2">AI dapat membuat kesalahan. Harap verifikasi dokumen regulasi asli.</p>
           </div>
         </div>
       </div>
-
-      <DonationModal 
-        isOpen={isDonationModalOpen} 
-        onClose={() => setIsDonationModalOpen(false)} 
-        onSuccess={() => {
-          setIsDonationModalOpen(false);
-          refetchSession();
-        }}
-      />
     </div>
   );
 }
