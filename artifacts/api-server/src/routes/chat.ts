@@ -2,10 +2,16 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { sessionsTable, chatsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 
 const router: IRouter = Router();
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "",
+  httpOptions: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL
+    ? { apiVersion: "", baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL }
+    : undefined,
+});
 
 const FASKES_CONTEXT: Record<string, string> = {
   RS: "Rumah Sakit (RS)",
@@ -59,42 +65,54 @@ router.post("/chat", async (req, res) => {
 
   const history = historyRows.reverse();
 
-  const model = genAI.getGenerativeModel({
-    model: "gemini-1.5-flash",
-    systemInstruction: SYSTEM_PROMPT,
-  });
+  try {
+    const contents = [
+      ...history.map((h) => ({
+        role: h.role === "model" ? "model" : "user",
+        parts: [{ text: h.content }],
+      })),
+      {
+        role: "user",
+        parts: [{ text: message + faskesContext }],
+      },
+    ];
 
-  const chat = model.startChat({
-    history: history.map((h) => ({
-      role: h.role === "model" ? "model" : "user",
-      parts: [{ text: h.content }],
-    })),
-  });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        maxOutputTokens: 8192,
+      },
+    });
 
-  const result = await chat.sendMessage(message + faskesContext);
-  const answer = result.response.text();
+    const answer = response.text ?? "Maaf, tidak dapat membuat respons.";
 
-  await db.insert(chatsTable).values([
-    { sessionId, role: "user", content: message, faskes: faskes || null },
-    { sessionId, role: "model", content: answer, faskes: faskes || null },
-  ]);
+    await db.insert(chatsTable).values([
+      { sessionId, role: "user", content: message, faskes: faskes || null },
+      { sessionId, role: "model", content: answer, faskes: faskes || null },
+    ]);
 
-  const [updated] = await db
-    .update(sessionsTable)
-    .set({
-      searchCount: session.searchCount + 1,
-      updatedAt: new Date(),
-    })
-    .where(eq(sessionsTable.sessionId, sessionId))
-    .returning();
+    const [updated] = await db
+      .update(sessionsTable)
+      .set({
+        searchCount: session.searchCount + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(sessionsTable.sessionId, sessionId))
+      .returning();
 
-  res.json({
-    answer,
-    sources: [],
-    searchCount: updated.searchCount,
-    searchLimit: updated.searchLimit,
-    isSupporter: true,
-  });
+    res.json({
+      answer,
+      sources: [],
+      searchCount: updated.searchCount,
+      searchLimit: updated.searchLimit,
+      isSupporter: true,
+    });
+  } catch (err: any) {
+    console.error("Gemini error:", err?.message || err);
+    res.status(500).json({ error: "Gagal mendapatkan respons dari AI. Silakan coba lagi." });
+  }
 });
 
 router.get("/chat/history/:sessionId", async (req, res) => {

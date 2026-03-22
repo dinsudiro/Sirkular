@@ -14,6 +14,7 @@ export default function Chat() {
   const sessionId = getSessionId();
   const [message, setMessage] = useState("");
   const [faskes, setFaskes] = useState<ChatRequestFaskes>(ChatRequestFaskes.Semua);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { data: history, refetch: refetchHistory } = useGetChatHistory(sessionId);
@@ -27,6 +28,7 @@ export default function Chat() {
     e.preventDefault();
     if (!message.trim() || sendChat.isPending) return;
 
+    setErrorMsg(null);
     try {
       await sendChat.mutateAsync({
         data: {
@@ -39,6 +41,7 @@ export default function Chat() {
       refetchHistory();
     } catch (error: any) {
       console.error("Chat error:", error);
+      setErrorMsg(error?.data?.error || "Gagal mengirim pesan. Silakan coba lagi.");
     }
   };
 
@@ -148,6 +151,12 @@ export default function Chat() {
 
           {/* Input Area */}
           <div className="p-4 bg-white border-t border-border">
+            {errorMsg && (
+              <div className="mb-3 px-4 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-center justify-between">
+                <span>{errorMsg}</span>
+                <button onClick={() => setErrorMsg(null)} className="ml-2 text-red-400 hover:text-red-600 font-bold">✕</button>
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="flex gap-2">
               <input
                 type="text"
